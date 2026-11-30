@@ -1,5 +1,7 @@
 # Telco Customer Churn Intelligence
 
+**[Live demo: try the churn scoring app](https://amanydv-de-telco-churn-intelligence-appapp-zbcvgr.streamlit.app/)**
+
 **Power BI + SQL + Python** | Sample Telco dataset (7,043 customers)
 
 > **Business question:** Which customers are leaving, why, what is it costing, and who should the retention team contact first?
