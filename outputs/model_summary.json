@@ -1,0 +1,8 @@
+{
+  "best_model": "Gradient Boosting",
+  "threshold": 0.33999999999999997,
+  "offer_cost": 50.0,
+  "success_rate": 0.2,
+  "horizon_months": 12,
+  "test_roc_auc": 0.842
+}

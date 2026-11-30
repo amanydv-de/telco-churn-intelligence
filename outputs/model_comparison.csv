@@ -1,0 +1,5 @@
+model,roc_auc,pr_auc,recall,precision,f1
+Logistic Regression,0.84,0.632,0.545,0.642,0.59
+Random Forest,0.838,0.647,0.519,0.655,0.579
+Gradient Boosting,0.842,0.652,0.489,0.656,0.56
+Your Power BI risk score (0-6),0.815,0.552,,,
