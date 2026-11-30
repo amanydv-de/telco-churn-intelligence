@@ -1,64 +1,135 @@
-# Telco Customer Churn - SQL, Python, Prediction and Power BI
+# Telco Customer Churn Intelligence
 
-**Business question:** Which customers are leaving, why, what is it costing, and who should the retention team contact first?
+**Power BI + SQL + Python** | Sample Telco dataset (7,043 customers)
 
-Data: Telco Customer Churn (7,043 customers, 26.5% churned, $139k monthly revenue lost). Amounts are in the dataset's currency units (shown as $).
+> **Business question:** Which customers are leaving, why, what is it costing, and who should the retention team contact first?
 
-## Headline findings
+> **Note:** This uses a public *sample* dataset, not a real company's data. It is a single snapshot with no calendar dates, so `tenure` is in months and "churn rate" means the overall share of customers who left. Currency is shown as $. The retention cost figures and the recommended actions are **assumptions and suggestions to test**, not proven results.
+
+## Power BI dashboard (3 pages)
+
+The file is `ChurnAnalysisFinal.pbix`. Every page has slicers for Contract, Tenure Group and Internet Service.
+
+**1. Customer Churn Intelligence Dashboard (overview)**: six KPI cards, churn split, and churn rate by contract, tenure group, payment method and internet service, plus a heatmap of contract by internet service.
+
+![Overview](images/churn_1.png)
+
+**2. Customer Profile**: churn by customer type (senior or not), dependents, partner and gender, with key takeaways.
+
+![Customer Profile](images/churn_2.png)
+
+**3. Risk and Retention Strategy**: churn by risk segment and tech support, a list of the active high-risk customers to target, and recommended actions.
+
+![Risk and Retention Strategy](images/churn_3.png)
+
+**Risk Score (0-6, calculated column):** +2 month-to-month contract, +2 tenure of 12 months or less, +1 fiber optic internet, +1 no tech support. High = 5-6, Medium = 3-4, Low = 0-2.
+
+## Key findings
+
 | Finding | Evidence |
 |---|---|
-| Contract type is the dominant driver | Month-to-month churn 42.7% vs 11.3% (1-yr) vs 2.8% (2-yr). Month-to-month = 88.6% of all churners |
-| One segment drives most of the loss | Month-to-month + electronic check = 55.6% of lost revenue. K-Means segment "fibre, month-to-month, high bill" = 53% churn and 73% of lost revenue |
-| The first month is the danger zone | 36.6% of all first-year churners leave in month 1. Tenure 0-12 months churns at 47.4% vs 9.5% for 49+ |
-| Add-on services go with retention | Churn falls from 52% (0 add-ons) to 5% (all 6), internet customers only |
-| Tech support helps month-to-month customers, barely 1-year ones | 50.4% -> 30.7% vs 14.7% -> 13.6% (so check contract before crediting a service) |
-| Your Risk Segments work | High Risk churns at 61.1% (47% of churners), Medium 34.7%, Low 7.0%. Low Risk still holds 12.9% of churners |
-| Senior + high bill is the worst pocket | Senior customers paying 70+ churn at 44.4% vs 10.0% for non-senior low-bill customers |
-| Gender and phone service do not matter | Cramer's V < 0.012, p > 0.3 |
+| Overall churn | 1,869 of 7,043 customers left (26.5%), which is $139,131 of monthly revenue lost |
+| Contract type is the biggest driver | Churn is 42.7% on month-to-month, 11.3% on one-year and 2.8% on two-year contracts. Month-to-month customers are 88.6% of all churners |
+| The first year is the danger zone | Customers with 0-12 months of tenure churn at 47.4%, against 9.5% for 49+ months |
+| Fiber and month-to-month is the worst mix | Month-to-month fiber customers churn at 54.6% |
+| Payment method | Electronic check customers churn at 45.3%, against 15-19% for the other methods. Within month-to-month contracts they churn at 53.7%, 11 points above that contract's average |
+| Tech support | Customers without tech support churn at 41.6%, against 15.2% with it |
+| Senior citizens | Seniors churn at 41.7%, against 23.6% for non-seniors |
+| The risk score works | High Risk customers churn at 61.1%, Medium at 34.7% and Low at 7.0% |
+| Active high-risk customers | 563 active customers are High Risk, with $35,769 in monthly charges |
+| One segment drives most of the loss | A K-Means segment of fiber, mostly month-to-month, high-bill customers churns at 53.3% and holds 73% of lost revenue ($101,840 of $139,131) |
+| Gender and phone service barely matter | Churn is 26.9% for female and 26.2% for male customers |
 
-## Prediction results (hold-out test set, 1,409 customers)
-| Model | ROC-AUC | PR-AUC |
+*These are associations, not proof of cause. Whether an offer actually retains customers would need an A/B test.*
+
+![Churn by contract and tenure](outputs/churn_by_contract_tenure.png)
+
+## SQL analysis
+
+22 analysis queries in `sql/` (SQLite, also tested on PostgreSQL), built on one clean feature view (`00_clean_view.sql`). They use CTEs, window functions (`NTILE`, `RANK`, `SUM() OVER`), `CASE` logic, `UNION ALL`, a `CROSS JOIN`, and a view. The dataset is a single table, so there are no multi-table joins.
+
+Topics covered: data quality checks, overall churn and revenue lost, churn by contract, tenure, payment method and internet service, rule-based risk segments, customer value quartiles, survival-style retention curves, and sizing of the recommended actions.
+
+I cross-checked the key results against the Power BI dashboard, including the 26.5% churn rate, $139,131 monthly revenue lost, the risk segment churn rates (61.1% / 34.7% / 7.0%), and the 563 active high-risk customers with $35,769 in monthly charges.
+
+Examples of what the queries showed:
+- Fiber customers churn more than DSL customers on every contract type, and also within the same price band (a pattern, not proof of cause).
+- Medium Risk customers hold the largest estimated monthly loss ($31.3k, against $21.8k for High Risk), because there are many more of them. This is an estimate from historical churn rates.
+
+Run them all with `python sql/run_all.py`.
+
+## Python analysis
+
+`python/01_eda_survival_segments.py`: chi-square tests with Cramer's V, Kaplan-Meier survival curves by contract with log-rank tests, and K-Means customer segments.
+
+| Which columns link to churn | Survival by contract |
+|---|---|
+| ![Association](outputs/eda_feature_association.png) | ![Survival](outputs/survival_by_contract.png) |
+
+## Prediction model
+
+`python/02_model.py`: three models trained on an 80/20 stratified split, compared with 5-fold cross-validation.
+
+| Model | Test ROC-AUC | Test PR-AUC |
 |---|---|---|
-| Gradient Boosting (best) | 0.842 | 0.652 |
+| Gradient Boosting | 0.842 | 0.652 |
 | Logistic Regression | 0.840 | 0.632 |
 | Random Forest | 0.838 | 0.647 |
-| Your Power BI risk score (0-6) | 0.815 | 0.552 |
+| My Power BI risk score (0-6) | 0.815 | 0.552 |
 
-- Your 4-factor risk score is already strong: its "High Risk" segment (20% of test customers) catches 46% of churners at 61% precision. The model contacting the same 284 customers catches 50% at 65% precision. The model's real gains are a calibrated probability per customer (needed for ROI) and ranking inside segments.
-- The three models are within noise of each other. Logistic regression is almost as good and fully explainable.
-- Riskiest 20% of customers (by predicted probability) contain 49.5% of all churners.
-- Cost-optimal cutoff = 0.34. Contacting only customers above it reaches 73% of churners at 56% precision.
-  Under the assumptions below, net benefit is about $26.0k on the test set vs -$5.1k if everyone were contacted.
-- **Assumptions (edit `OFFER_COST`, `SUCCESS`, `HORIZON` in `python/02_model.py`):** $50 per offer, 20% of would-be churners saved, saved customer worth 12 months of MonthlyCharges. These are placeholders, not measured values.
+![ROC and precision-recall curves](outputs/model_roc_pr.png)
 
-## Structure
+- The three models are close to each other. The simple rule-based risk score already gets most of the value, and the model adds a modest gain.
+- The riskiest 20% of customers by predicted probability hold about 49% of all churners.
+- Contract and tenure are the features the model relies on most.
+- Predicted risk tiers match actual churn: Low 6.2%, Medium 26.4%, High 56.6%.
+- Churn probabilities in `outputs/scored_customers.csv` are **out-of-fold**, so no customer is scored by a model that saw them.
+- **Cost-based cutoff:** instead of the default 0.5, the cutoff of 0.34 maximises estimated net benefit. It contacts 34% of customers and catches 73% of churners at 56% precision. This rests on **assumed** inputs: a $50 offer cost, 20% of would-be churners saved, and 12 months of revenue per saved customer. Change `OFFER_COST`, `SUCCESS` and `HORIZON` in `python/02_model.py` to test other values.
+- Expected monthly revenue at risk among active customers is about $67,158 (a model estimate, different from the $35,769 rule-based figure on the dashboard).
+
+| Lift by decile | What the model relies on |
+|---|---|
+| ![Lift](outputs/decile_lift.png) | ![Importance](outputs/feature_importance.png) |
+
+## Streamlit scoring app
+
+`app/app.py` scores one hypothetical customer and shows a churn probability, a risk tier and a suggested action. It is a demo.
+
 ```
-data/      Telco_Customer_Churn_Dataset.csv
-sql/       00_clean_view.sql (single clean feature view), 01-03 analysis queries (19 queries), run_all.py
-python/    01_eda_survival_segments.py, 02_model.py, common.py   ("# %%" cells - open in VS Code/Jupyter)
-outputs/   charts, model_comparison.csv, feature_importance.csv, segment_profiles.csv, scored_customers.csv
-app/       app.py (Streamlit scorer), scoring.py, churn_model.joblib
+python -m streamlit run app/app.py
 ```
-Run: `python sql/run_all.py`, `python python/01_eda_survival_segments.py`, `python python/02_model.py`, `streamlit run app/app.py`.
 
-## Bringing the predictions back into Power BI
-1. Get Data -> Text/CSV -> `outputs/scored_customers.csv` (also `customer_segments.csv`).
-2. Model view: relate `customerID` one-to-one to your existing table.
-3. New visuals: "Top 50 customers to contact" (filter `retention_priority_rank <= 50`), Churn probability by tier, Expected Monthly Revenue at Risk (`SUM(expected_monthly_revenue_at_risk)`), decile or lift page, feature-importance bar from `feature_importance.csv`.
-4. Add a What-If parameter (offer cost, success rate) to mirror the ROI logic.
-5. Show your Risk Segment next to `predicted_risk_tier`, and a matrix of the two to find customers the rule misses.
+## Project structure
 
-## Method notes and limits
-- Probabilities in `scored_customers.csv` are out-of-fold (each customer scored by a model that never saw them).
-- The data is a single snapshot with no calendar dates. "Revenue at risk" is a model estimate over an unspecified horizon, and the survival curves treat `tenure` as time-to-event.
-- Everything here shows association, not causation. Whether an offer actually retains customers needs an A/B test.
-- `risk_score`, `risk_segment`, `charge_band`, `customer_type`, `tenure_group` and `clv` were rebuilt from your Excel file and match your columns on all 7,043 rows.
-- Your `CLV` = tenure x MonthlyCharges, i.e. revenue billed to date. It is not forward-looking, so it shows the value of customers already lost (41% of it in the 49+ month group) but not who is worth saving. The scored file adds `expected_12m_value_if_retained` for that.
-- `app/app.py` was not run here because Streamlit is not installed in this environment. Its scoring function (`app/scoring.py`) was tested directly.
+```
+data/      Sample dataset (CSV)
+sql/       00_clean_view.sql, analysis queries, run_all.py
+python/    01_eda_survival_segments.py, 02_model.py, common.py
+outputs/   charts, model results, scored_customers.csv
+app/       Streamlit app, scoring.py, saved model
+images/    Dashboard screenshots
+ChurnAnalysisFinal.pbix   Power BI dashboard
+```
 
-## Resume line
-"Built an end-to-end churn analytics solution (SQL, Python, scikit-learn, Power BI): identified a fibre/month-to-month segment driving 73% of lost revenue, built a gradient-boosting model (ROC-AUC 0.84) with a cost-optimised targeting cutoff, and delivered scored customer lists and a risk-scoring app."
+## How to run
 
-## Running in VS Code with PostgreSQL
-See the step-by-step guide: install Python + PostgreSQL, create a `churn` database, run `psql -d churn -f sql_postgres/00_create_table_and_load.sql`
-(creates and loads the table), then run `sql/00_clean_view.sql` followed by `sql/01..03`. All 19 queries were tested on PostgreSQL 16.
+```
+pip install -r requirements.txt
+python sql/run_all.py
+python python/01_eda_survival_segments.py
+python python/02_model.py
+python -m streamlit run app/app.py
+```
+Run every command from the project root.
+
+## Limitations
+
+- Sample dataset, a single snapshot, no dates.
+- Retention cost numbers are assumptions.
+- The model is only slightly better than the rule-based score.
+- Findings show association, not causation.
+- The model's predictions are in `outputs/scored_customers.csv` and are not yet part of the Power BI dashboard.
+
+## Tools
+
+Power BI (DAX), SQL (SQLite, PostgreSQL), Python (pandas, scikit-learn, scipy, matplotlib), Streamlit.
